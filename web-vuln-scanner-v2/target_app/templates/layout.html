@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Target Shop Lab - Vulnerable Web Application</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f4f6f9; color: #333; }
+        .navbar { background: #1e293b; color: white; padding: 14px 30px; display: flex; justify-content: space-between; align-items: center; }
+        .navbar a { color: #e2e8f0; text-decoration: none; margin-right: 18px; font-weight: 500; }
+        .badge-vuln { background: #dc2626; color: white; padding: 5px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+        .badge-safe { background: #16a34a; color: white; padding: 5px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; }
+        .btn-toggle { background: #f59e0b; color: #111; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; margin-left: 10px; }
+        .container { max-width: 900px; margin: 30px auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background: #f8fafc; }
+        .alert-err { background: #fee2e2; border-left: 4px solid #dc2626; color: #991b1b; padding: 12px; margin: 15px 0; }
+        input[type=text] { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 4px; width: 320px; }
+        button[type=submit] { background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <div>
+            <a href="/"><strong>TARGET WEB APP (LOCAL)</strong></a>
+            <a href="/">Home</a>
+            <a href="/product?id=1">Product Details</a>
+            <a href="/blind-check?item=1">Stock Status (Blind SQLi)</a>
+        </div>
+        <div>
+            {% if secure %}
+                <span class="badge-safe">STATUS: PATCHED (SECURE)</span>
+            {% else %}
+                <span class="badge-vuln">STATUS: VULNERABLE</span>
+            {% endif %}
+            <a href="/toggle-mode"><button class="btn-toggle" type="button">Switch Mode</button></a>
+        </div>
+    </div>
+    <div class="container">
+        {{ main_content | safe }}
+    </div>
+</body>
+</html>

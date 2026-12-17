@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSec Scanner - Web Application Vulnerability Assessment Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0b1120; }
+        code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.75);
+        }
+        .cyber-grid {
+            background-image: radial-gradient(rgba(56, 189, 248, 0.12) 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.85); opacity: 0.8; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+        .pulse-dot::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: #22d3ee;
+            animation: pulse-ring 1.6s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen cyber-grid">
+
+    <!-- Scanning Loading Overlay -->
+    <div id="loadingOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-2xl p-8 text-center shadow-2xl border-cyan-500/40">
+            <div class="w-16 h-16 mx-auto mb-5 rounded-full border-4 border-slate-700 border-t-cyan-400 animate-spin"></div>
+            <h3 class="text-xl font-bold text-white mb-2">Scanning Target Web Application...</h3>
+            <p id="loadingStepText" class="text-sm text-cyan-400 font-mono mb-4">Establishing HTTP connection to target...</p>
+            <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                <div id="loadingBar" class="bg-gradient-to-r from-cyan-500 to-blue-500 h-2 rounded-full transition-all duration-500" style="width: 15%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <nav class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-6 py-4">
+        <div class="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-4">
+            <a href="/" class="flex items-center space-x-3 group">
+                <div class="relative flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 text-slate-950 font-black shadow-lg shadow-cyan-500/20">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/>
+                    </svg>
+                </div>
+                <div>
+                    <span class="text-lg font-extrabold tracking-tight text-white group-hover:text-cyan-400 transition">WebSec Scanner</span>
+                    <span class="block text-[11px] text-slate-400">Modular Web Vulnerability Assessment Platform</span>
+                </div>
+            </a>
+
+            <div class="flex items-center space-x-3">
+                <span class="inline-flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-400">
+                    <span class="relative w-2 h-2 rounded-full bg-cyan-400 pulse-dot"></span>
+                    
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-6xl mx-auto px-6 py-8">
+
+        <!-- Target URL Input Card -->
+        <div class="glass-card rounded-2xl p-6 md:p-8 shadow-2xl mb-8 relative overflow-hidden">
+            <div class="flex flex-wrap justify-between items-start gap-4 mb-5">
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold text-white">Web Application Security Assessment</h1>
+                    <p class="text-sm text-slate-400 mt-1">Enter a target URL (Localhost lab, custom deployment, or cloud-hosted app) to crawl parameters/forms and detect vulnerabilities.</p>
+                </div>
+                <div class="flex flex-wrap gap-2" id="presetButtons">
+    <button type="button" id="btnLocalPreset" data-url="http://127.0.0.1:5000"
+        onclick="fillPresetUrl('http://127.0.0.1:5000', this)"
+        class="preset-btn text-xs bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 px-3 py-2 rounded-lg transition cursor-pointer">
+        + Local
+    </button>
+    <button type="button" id="btnWebPreset" data-url="http://testphp.vulnweb.com"
+        onclick="fillPresetUrl('http://testphp.vulnweb.com', this)"
+        class="preset-btn text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 px-3 py-2 rounded-lg transition cursor-pointer">
+        + Web
+    </button>
+</div>
+            </div>
+
+            {% if error_message %}
+                <div class="bg-rose-950/70 border border-rose-500/80 text-rose-200 px-4 py-3 rounded-xl mb-5 text-sm flex items-center gap-3">
+                    <span>{{ error_message }}</span>
+                </div>
+            {% endif %}
+
+            <form id="scanForm" method="POST" action="/scan" class="space-y-5">
+                <div class="flex flex-col md:flex-row gap-3">
+                    <input id="urlInput" type="text" name="target_url" value="{{ default_url }}" required
+                        placeholder="Enter target URL (e.g., http://127.0.0.1:5000 or https://your-app.onrender.com)..."
+                        class="flex-1 bg-slate-950/90 border border-slate-700 rounded-xl px-4 py-3.5 text-white font-mono text-sm focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition">
+                    <button type="submit"
+                        class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold px-8 py-3.5 rounded-xl shadow-lg shadow-cyan-500/25 transition transform active:scale-95 cursor-pointer flex items-center justify-center gap-2">
+                        <span>Start Scan</span>
+                    </button>
+                </div>
+
+                <!-- 3 Vulnerability Detection Modules -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                    <label class="flex items-center space-x-3 bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 p-3.5 rounded-xl cursor-pointer transition">
+                        <input type="checkbox" name="check_sqli" checked class="accent-cyan-500 w-4 h-4 rounded">
+                        <div>
+                            <span class="block text-sm font-semibold text-white">SQL Injection</span>
+                            <span class="block text-xs text-slate-400">Error-based & Boolean Blind SQLi</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center space-x-3 bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 p-3.5 rounded-xl cursor-pointer transition">
+                        <input type="checkbox" name="check_xss" checked class="accent-cyan-500 w-4 h-4 rounded">
+                        <div>
+                            <span class="block text-sm font-semibold text-white">Cross-Site Scripting</span>
+                            <span class="block text-xs text-slate-400">Reflected XSS Detection</span>
+                        </div>
+                    </label>
+                    <label class="flex items-center space-x-3 bg-slate-900/80 border border-slate-700/80 hover:border-cyan-500/50 p-3.5 rounded-xl cursor-pointer transition">
+                        <input type="checkbox" name="check_headers" checked class="accent-cyan-500 w-4 h-4 rounded">
+                        <div>
+                            <span class="block text-sm font-semibold text-white">Security Headers</span>
+                            <span class="block text-xs text-slate-400">CSP, XFO, XCTO, HSTS Audit</span>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Collapsible Advanced Scan Options -->
+                <div class="border-t border-slate-800/80 pt-3">
+                    <button type="button" onclick="document.getElementById('advancedOptions').classList.toggle('hidden')"
+                        class="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1.5 cursor-pointer">
+                        <span>&#9881; Advanced Scan Options (Crawl Depth, Session Cookie, Delay)</span>
+                    </button>
+                    <div id="advancedOptions" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3 mt-3 bg-slate-950/60 p-4 rounded-xl border border-slate-800">
+                        <div>
+                            <label class="block text-[11px] uppercase font-bold text-slate-400 mb-1">Max Pages to Crawl</label>
+                            <select name="max_pages" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                                <option value="1">1 Page (Single Endpoint Only)</option>
+                                <option value="12" selected>12 Pages (Standard Default)</option>
+                                <option value="25">25 Pages (Deep Site Crawl)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] uppercase font-bold text-slate-400 mb-1">Custom Session Cookie (Optional)</label>
+                            <input type="text" name="custom_cookie" placeholder="e.g., session=xyz123; PHPSESSID=abc"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] uppercase font-bold text-slate-400 mb-1">Request Delay (Rate Control)</label>
+                            <select name="delay_sec" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                                <option value="0.0" selected>0.0s (Fast Local / Lab)</option>
+                                <option value="0.3">0.3s (Gentle Cloud Scan)</option>
+                                <option value="0.8">0.8s (Strict Rate-Limited Target)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Authorized Scope Confirmation -->
+                <label class="flex items-center space-x-2.5 text-xs text-slate-400 cursor-pointer pt-1">
+                    <input type="checkbox" required checked class="accent-emerald-500 w-3.5 h-3.5 rounded">
+                    <span>I confirm that I have authorization to test the target web application within permitted security testing guidelines.</span>
+                </label>
+            </form>
+        </div>
+
+        {% if result %}
+        <!-- Target Reconnaissance Bar -->
+        {% if result.server_info %}
+        <div class="glass-card rounded-2xl p-4 mb-6 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div class="flex flex-wrap items-center gap-4">
+                <div>
+                    <span class="text-slate-400">Environment:</span>
+                    <span class="font-bold text-cyan-300 ml-1">{{ result.server_info.environment }}</span>
+                </div>
+                <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+                <div>
+                    <span class="text-slate-400">Protocol:</span>
+                    <span class="font-mono font-bold {{ 'text-emerald-400' if result.server_info.protocol == 'HTTPS' else 'text-amber-400' }} ml-1">
+                        {{ result.server_info.protocol }}
+                    </span>
+                </div>
+                <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+                <div>
+                    <span class="text-slate-400">HTTP Status:</span>
+                    <span class="font-mono font-bold text-white ml-1">{{ result.server_info.status_code }}</span>
+                </div>
+                <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+                <div>
+                    <span class="text-slate-400">Web Server:</span>
+                    <span class="font-mono text-slate-200 ml-1">{{ result.server_info.server }}</span>
+                </div>
+            </div>
+            <div class="font-mono text-[11px] text-slate-400 truncate max-w-md">
+                Resolved: {{ result.server_info.actual_url }}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Summary Metrics & Risk Distribution Chart -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+            <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                    <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Security Posture Score</span>
+                    <div class="my-3 flex flex-wrap items-baseline gap-2.5">
+                        <span class="text-4xl font-black {{ 'text-emerald-400' if result.security_score >= 80 else ('text-amber-400' if result.security_score >= 50 else 'text-rose-500') }}">
+                            {{ result.security_score }}/100
+                        </span>
+                        {% if result.score_delta is not none and result.score_delta != 0 %}
+                        <span class="text-xs font-extrabold px-2 py-0.5 rounded {{ 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' if result.score_delta > 0 else 'bg-rose-500/20 text-rose-400 border border-rose-500/40' }}">
+                            {{ '+' if result.score_delta > 0 else '' }}{{ result.score_delta }} pts vs prior
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="text-xs text-slate-400">Detected <strong class="text-white">{{ result.total_vulns }}</strong> security issue(s)</div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                    <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Severity Breakdown</span>
+                    <div class="flex items-center gap-4 my-3">
+                        <div><span class="text-2xl font-extrabold text-rose-400">{{ result.count_high }}</span><span class="block text-[11px] text-slate-400">High</span></div>
+                        <div class="h-8 w-px bg-slate-700"></div>
+                        <div><span class="text-2xl font-extrabold text-amber-400">{{ result.count_medium }}</span><span class="block text-[11px] text-slate-400">Medium</span></div>
+                        <div class="h-8 w-px bg-slate-700"></div>
+                        <div><span class="text-2xl font-extrabold text-sky-400">{{ result.count_low }}</span><span class="block text-[11px] text-slate-400">Low</span></div>
+                    </div>
+                    <div class="text-xs text-slate-400">Classified by exploitation impact</div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                    <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Attack Surface Crawled</span>
+                    <div class="my-3">
+                        <span class="text-2xl font-extrabold text-cyan-400">{{ result.urls_count }} URLs</span>
+                        <span class="text-slate-500 mx-1">/</span>
+                        <span class="text-2xl font-extrabold text-indigo-400">{{ result.forms_count }} Forms</span>
+                    </div>
+                    <div class="text-xs text-slate-400">Crawled {{ result.pages_crawled }} internal page(s)</div>
+                </div>
+
+                <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                    <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Actions & Report Export</span>
+                    <div class="my-2 flex gap-2">
+                        <a href="/export-report/{{ record_id }}"
+                           class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-lg shadow-emerald-600/20 transition">
+                            Download Report
+                        </a>
+                        <button type="button" onclick="rescanTarget('{{ result.target_url }}')"
+                           class="bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold py-2.5 px-3 rounded-xl text-xs transition cursor-pointer">
+                            Re-scan
+                        </button>
+                    </div>
+                    <div class="text-xs text-slate-400">Re-test after applying security patches</div>
+                </div>
+            </div>
+
+            <!-- Chart.js Donut -->
+            <div class="lg:col-span-4 glass-card rounded-2xl p-5 flex flex-col items-center justify-center">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3">Risk Severity Distribution</h3>
+                <div class="w-44 h-44">
+                    <canvas id="riskChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Headers Audit & Crawled Endpoints -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div class="glass-card rounded-2xl p-6">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-cyan-400 mb-4">HTTP Security Headers Audit</h3>
+                <div class="space-y-2.5">
+                    {% for h in result.headers_table %}
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="font-mono text-xs font-bold text-white">{{ h.name }}</div>
+                            <div class="font-mono text-[11px] text-slate-400 truncate max-w-xs">{{ h.value }}</div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded text-[11px] font-extrabold shrink-0 {{ 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' if h.status == 'PASS' else ('bg-amber-500/20 text-amber-400 border border-amber-500/30' if h.status == 'WEAK' else 'bg-rose-500/20 text-rose-400 border border-rose-500/30') }}">
+                            {{ h.status }}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-cyan-400 mb-4">Discovered Inputs & Endpoints</h3>
+                <div class="space-y-3 text-xs">
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 max-h-36 overflow-y-auto">
+                        <span class="text-slate-400 font-semibold block mb-1.5">Parameterized URLs (?param=):</span>
+                        {% if result.param_urls_list %}
+                            <ul class="space-y-1 font-mono text-cyan-300">
+                                {% for u in result.param_urls_list %}
+                                <li class="break-all">&bull; {{ u }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <span class="text-slate-500">No parameterized URLs discovered.</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 max-h-36 overflow-y-auto">
+                        <span class="text-slate-400 font-semibold block mb-1.5">Extracted HTML Forms:</span>
+                        {% if result.forms_list %}
+                            <ul class="space-y-1 font-mono text-indigo-300">
+                                {% for f in result.forms_list %}
+                                <li class="break-all">&bull; [{{ f.method }}] {{ f.action }} &rarr; inputs: {{ f.inputs }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <span class="text-slate-500">No HTML forms discovered.</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Vulnerability Findings -->
+        <div class="glass-card rounded-2xl p-6 shadow-2xl mb-8">
+            <div class="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-800 mb-5">
+                <div>
+                    <h3 class="text-lg font-bold text-white">Detailed Vulnerability Findings & HTTP Evidence</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Target: <span class="text-cyan-400 font-mono">{{ result.target_url }}</span> &bull; Scanned at: {{ result.scan_time }}</p>
+                </div>
+
+                {% if result.total_vulns > 0 %}
+                <div class="flex flex-wrap gap-2 text-xs" id="filterButtons">
+                    <button type="button" onclick="filterFindings('ALL', this)" class="filter-btn active px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-bold cursor-pointer">All ({{ result.total_vulns }})</button>
+                    <button type="button" onclick="filterFindings('SQL Injection', this)" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">SQL Injection</button>
+                    <button type="button" onclick="filterFindings('Cross-Site Scripting (XSS)', this)" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">XSS</button>
+                    <button type="button" onclick="filterFindings('Security Headers', this)" class="filter-btn px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Security Headers</button>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if result.total_vulns == 0 %}
+                <div class="bg-emerald-950/50 border border-emerald-500/60 text-emerald-200 p-8 rounded-xl text-center">
+                    <h4 class="text-lg font-bold text-emerald-300">No Vulnerabilities Detected!</h4>
+                    <p class="text-sm text-emerald-200/80 mt-1">The target application passed all security checks (SQL Injection, Reflected XSS, and Security Headers).</p>
+                </div>
+            {% else %}
+                <div class="space-y-4" id="vulnList">
+                    {% for item in result.findings %}
+                    <div class="vuln-item bg-slate-900/90 border border-slate-700/80 hover:border-slate-600 rounded-xl overflow-hidden transition" data-category="{{ item.category }}">
+                        <div onclick="toggleDetails(this)" class="p-4 flex flex-wrap justify-between items-center gap-3 cursor-pointer select-none">
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span class="px-2.5 py-1 rounded-md text-xs font-extrabold uppercase {{ 'bg-rose-600 text-white' if item.severity == 'High' else ('bg-amber-500 text-slate-950' if item.severity == 'Medium' else 'bg-sky-500 text-slate-950') }}">
+                                    {{ item.severity }}
+                                </span>
+                                <span class="text-xs font-semibold px-2.5 py-1 rounded-md bg-slate-800 text-cyan-300 border border-slate-700">
+                                    {{ item.category }}
+                                </span>
+                                <h4 class="font-bold text-white text-sm md:text-base">{{ item.title }}</h4>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-mono bg-slate-950 border border-slate-800 px-2.5 py-1 rounded text-slate-300">{{ item.method }}</span>
+                                <svg class="chevron-icon w-4 h-4 text-slate-400 transform rotate-180 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5"/></svg>
+                            </div>
+                        </div>
+
+                        <div class="vuln-body px-4 pb-4 pt-2 border-t border-slate-800/80 space-y-3">
+                            <p class="text-sm text-slate-300">{{ item.description }}</p>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+                                <div>
+                                    <span class="text-slate-400 block mb-1">Affected Endpoint:</span>
+                                    <code class="text-cyan-300 break-all">{{ item.location }}</code>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="text-slate-400">Test Payload:</span>
+                                        {% if item.payload != 'N/A' %}
+                                        <button type="button" onclick="copyPayload(this, '{{ item.payload | replace("'", "\\'") | replace('"', '&quot;') }}')"
+                                            class="text-[11px] text-cyan-400 hover:text-cyan-300 underline cursor-pointer">Copy</button>
+                                        {% endif %}
+                                    </div>
+                                    <code class="text-rose-400 break-all">{{ item.payload }}</code>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                    <span class="text-[11px] uppercase font-bold text-slate-400 block mb-1">Raw HTTP Request:</span>
+                                    <pre class="text-sky-300 whitespace-pre-wrap break-all text-[11px]">{{ item.raw_request }}</pre>
+                                </div>
+                                <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                                    <span class="text-[11px] uppercase font-bold text-slate-400 block mb-1">HTTP Response Evidence:</span>
+                                    <pre class="text-amber-300 whitespace-pre-wrap break-all text-[11px]">{{ item.evidence }}</pre>
+                                </div>
+                            </div>
+
+                            <div class="bg-emerald-950/30 border border-emerald-500/30 p-3 rounded-xl text-xs flex items-start gap-2">
+                                <span class="text-emerald-400 font-bold shrink-0">Remediation:</span>
+                                <span class="text-slate-200">{{ item.remediation }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Scan History Table -->
+        <div class="glass-card rounded-2xl p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-base font-bold text-white">Recent Scan History</h3>
+                {% if history_list %}
+                <a href="/clear-history" onclick="return confirm('Are you sure you want to clear all scan history?')"
+                   class="text-xs text-rose-400 hover:text-rose-300 hover:underline">
+                    Clear History
+                </a>
+                {% endif %}
+            </div>
+
+            {% if history_list %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-950/70 text-slate-400 uppercase text-xs">
+                        <tr>
+                            <th class="px-4 py-3 rounded-tl-lg">Timestamp</th>
+                            <th class="px-4 py-3">Target URL</th>
+                            <th class="px-4 py-3">Scope</th>
+                            <th class="px-4 py-3">Findings</th>
+                            <th class="px-4 py-3 rounded-tr-lg">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800">
+                        {% for row in history_list %}
+                        <tr class="hover:bg-slate-800/40 transition">
+                            <td class="px-4 py-3 text-slate-400 text-xs">{{ row[2] }}</td>
+                            <td class="px-4 py-3 font-mono text-cyan-300 text-xs">{{ row[1] }}</td>
+                            <td class="px-4 py-3 text-slate-300 text-xs">{{ row[3] }} URLs / {{ row[4] }} Forms</td>
+                            <td class="px-4 py-3">
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ 'bg-emerald-500/20 text-emerald-400' if row[5] == 0 else 'bg-rose-500/20 text-rose-400' }}">
+                                    {{ row[5] }} issue(s)
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 space-x-3 text-xs font-medium">
+                                <a href="/view/{{ row[0] }}" class="text-cyan-400 hover:underline">View Details</a>
+                                <a href="/export-report/{{ row[0] }}" class="text-emerald-400 hover:underline">Download HTML</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+                <p class="text-sm text-slate-400">No scan records available.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        function updatePresetHighlight(currentUrl) {
+    const cleanUrl = currentUrl.trim().replace(/\/+$/, '');
+    const btnLocal = document.getElementById('btnLocalPreset');
+    const btnWeb = document.getElementById('btnWebPreset');
+
+    // Reset cả 2 nút về trạng thái mặc định
+    btnLocal.className = 'preset-btn text-xs bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-600 px-3 py-2 rounded-lg transition cursor-pointer';
+    btnWeb.className = 'preset-btn text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 px-3 py-2 rounded-lg transition cursor-pointer';
+
+    // Đổi màu nổi bật cho nút đang được chọn
+    if (cleanUrl === 'http://127.0.0.1:5000') {
+        btnLocal.className = 'preset-btn text-xs bg-cyan-500 text-slate-950 font-extrabold border border-cyan-300 shadow-lg shadow-cyan-500/30 px-3 py-2 rounded-lg transition cursor-pointer';
+    } else if (cleanUrl === 'http://testphp.vulnweb.com') {
+        btnWeb.className = 'preset-btn text-xs bg-amber-400 text-slate-950 font-extrabold border border-amber-200 shadow-lg shadow-amber-400/30 px-3 py-2 rounded-lg transition cursor-pointer';
+    }
+}
+
+function fillPresetUrl(url) {
+    document.getElementById('urlInput').value = url;
+    updatePresetHighlight(url);
+}
+
+// Tự động sáng đúng nút khi vừa tải trang hoặc khi tự gõ tay vào ô URL
+const urlInputEl = document.getElementById('urlInput');
+updatePresetHighlight(urlInputEl.value);
+urlInputEl.addEventListener('input', () => updatePresetHighlight(urlInputEl.value));
+
+        function rescanTarget(url) {
+            document.getElementById('urlInput').value = url;
+            document.getElementById('scanForm').requestSubmit();
+        }
+
+        document.getElementById('scanForm').addEventListener('submit', function() {
+            const overlay = document.getElementById('loadingOverlay');
+            const stepText = document.getElementById('loadingStepText');
+            const bar = document.getElementById('loadingBar');
+            overlay.classList.remove('hidden');
+
+            const steps = [
+                { text: "Crawling internal links & parsing HTML forms...", pct: "35%" },
+                { text: "Auditing HTTP Security Headers...", pct: "60%" },
+                { text: "Testing Error-based & Blind SQLi + Reflected XSS...", pct: "85%" },
+                { text: "Extracting HTTP evidence & generating report...", pct: "96%" }
+            ];
+            let i = 0;
+            setInterval(() => {
+                if (i < steps.length) {
+                    stepText.textContent = steps[i].text;
+                    bar.style.width = steps[i].pct;
+                    i++;
+                }
+            }, 400);
+        });
+
+        function toggleDetails(headerEl) {
+            const body = headerEl.nextElementSibling;
+            const icon = headerEl.querySelector('.chevron-icon');
+            body.classList.toggle('hidden');
+            icon.classList.toggle('rotate-180');
+        }
+
+        function filterFindings(category, btnEl) {
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('bg-cyan-500', 'text-slate-950', 'font-bold');
+                b.classList.add('bg-slate-800', 'text-slate-300');
+            });
+            btnEl.classList.remove('bg-slate-800', 'text-slate-300');
+            btnEl.classList.add('bg-cyan-500', 'text-slate-950', 'font-bold');
+
+            document.querySelectorAll('.vuln-item').forEach(card => {
+                if (category === 'ALL' || card.dataset.category === category) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function copyPayload(btn, text) {
+            navigator.clipboard.writeText(text);
+            const original = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = original, 1500);
+        }
+
+        {% if result %}
+        const ctx = document.getElementById('riskChart').getContext('2d');
+        const high = {{ result.count_high }};
+        const med = {{ result.count_medium }};
+        const low = {{ result.count_low }};
+        const hasIssues = (high + med + low) > 0;
+
+        new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: hasIssues ? ['High', 'Medium', 'Low'] : ['Secure'],
+                datasets: [{
+                    data: hasIssues ? [high, med, low] : [1],
+                    backgroundColor: hasIssues ? ['#f43f5e', '#f59e0b', '#38bdf8'] : ['#10b981'],
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                cutout: '68%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#cbd5e1', font: { size: 11 }, boxWidth: 10 }
+                    }
+                }
+            }
+        });
+        {% endif %}
+    </script>
+</body>
+</html>
